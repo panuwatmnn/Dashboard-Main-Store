@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Main Store 2026</title>
+<style>
+:root{color-scheme:light dark;--bp:#14307a;--red:#d9202a}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,"Segoe UI",Tahoma,sans-serif;background:light-dark(#f3f6fb,#0d1424);color:light-dark(#14213d,#e6ecf7);
+ background-image:linear-gradient(light-dark(#e1e8f4,#18223a) 1px,transparent 1px),linear-gradient(90deg,light-dark(#e1e8f4,#18223a) 1px,transparent 1px);background-size:24px 24px}
+form{width:min(380px,92vw);padding:28px;background:light-dark(#fff,#141d33);border:1px solid var(--bp);outline:1px solid var(--bp);outline-offset:4px}
+h1{margin:0 0 4px;font-size:20px;color:light-dark(var(--bp),#9db4f0);letter-spacing:.03em}
+p{margin:0 0 18px;font-size:13px;opacity:.75}
+label{display:block;font-size:13px;margin-bottom:6px}
+input{width:100%;padding:10px 12px;font:inherit;border:1px solid var(--bp);background:transparent;color:inherit;border-radius:0}
+input:focus{outline:2px solid var(--bp);outline-offset:1px}
+button{margin-top:14px;width:100%;padding:10px;font:inherit;font-weight:600;border:0;background:var(--bp);color:#fff;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
+.msg{min-height:22px;margin-top:10px;font-size:13px;color:var(--red)}
+.ok{color:light-dark(#14307a,#9db4f0)}
+label.rm{display:flex;gap:8px;align-items:center;margin-top:12px}
+label.rm input{width:auto}
+</style>
+</head>
+<body>
+<form id="f" autocomplete="on">
+<h1>MAIN STORE 2026</h1>
+<p>ข้อมูลภายในบริษัท ใส่รหัสผ่านเพื่อเปิด<br>Internal data. Enter the password to open.</p>
+<label for="pw">รหัสผ่าน / Password</label>
+<input id="pw" type="password" autocomplete="current-password" required autofocus>
+<label class="rm"><input type="checkbox" id="rm"> จำรหัสในเครื่องนี้ / Remember on this device</label>
+<button id="go" type="submit">เปิด / Open</button>
+<div class="msg" id="msg" role="status"></div>
+</form>
+<script>
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const msg=(t,ok)=>{const m=document.getElementById('msg');m.textContent=t;m.className='msg'+(ok?' ok':'')};
+async function inflate(buf){const ds=new DecompressionStream('deflate');return new Response(new Blob([buf]).stream().pipeThrough(ds)).text()}
+async function openSite(pw){
+  const [K,P]=await Promise.all([fetch('key.json',{cache:'no-store'}).then(r=>r.json()),fetch('payload.json',{cache:'no-store'}).then(r=>r.json())]);
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+  const kek=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(K.salt),iterations:K.it,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+  let der;try{der=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(K.iv)},kek,b64(K.ct))}catch(e){throw new Error('bad')}
+  const priv=await crypto.subtle.importKey('pkcs8',der,{name:'RSA-OAEP',hash:'SHA-256'},false,['decrypt']);
+  const raw=await crypto.subtle.decrypt({name:'RSA-OAEP'},priv,b64(P.wk));
+  const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+  const z=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(P.iv)},key,b64(P.ct));
+  return inflate(z);
+}
+async function run(pw,remember){
+  const go=document.getElementById('go');go.disabled=true;msg('กำลังเปิด… / Opening…',true);
+  try{const html=await openSite(pw);
+    try{remember?localStorage.setItem('ms-pw',pw):localStorage.removeItem('ms-pw')}catch(e){}
+    document.open();document.write(html);document.close();
+  }catch(e){go.disabled=false;
+    try{localStorage.removeItem('ms-pw')}catch(_){}
+    msg(e.message==='bad'?'รหัสผ่านไม่ถูกต้อง / Wrong password':'เปิดไม่สำเร็จ / Could not open: '+e.message)}
+}
+document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();run(document.getElementById('pw').value,document.getElementById('rm').checked)});
+let saved=null;try{saved=localStorage.getItem('ms-pw')}catch(e){}
+if(saved){document.getElementById('rm').checked=true;run(saved,true)}
+</script>
+</body>
+</html>
